@@ -1,0 +1,61 @@
+# Reusable pull request checks for all PlantFriend repositories.
+#
+# Call it from another repository with:
+#
+#   jobs:
+#     pr-checks:
+#       uses: plant-friend/.github/.github/workflows/pr-checks.yml@v1
+#
+# See README.md for the full caller example.
+
+name: PR checks
+
+on:
+  workflow_call:
+    inputs:
+      types:
+        description: Allowed Conventional Commit types, separated by spaces.
+        type: string
+        required: false
+        default: "feat fix docs style refactor perf test build ci chore revert"
+
+jobs:
+  pr-title:
+    name: PR title follows Conventional Commits
+    if: startsWith(github.event_name, 'pull_request')
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check PR title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          TYPES: ${{ inputs.types }}
+        run: |
+          # "feat fix docs" -> "feat|fix|docs"
+          types_re=$(echo $TYPES | tr ' ' '|')
+          # type, optional (scope), optional ! for breaking changes, ": ", description
+          pattern="^(${types_re})(\([^()]+\))?!?: [^ ].*$"
+
+          if [[ "$TITLE" =~ $pattern ]]; then
+            echo "✅ PR title is a valid Conventional Commit: $TITLE"
+            exit 0
+          fi
+
+          echo "::error title=PR title is not a Conventional Commit::'$TITLE' must look like '<type>(<optional scope>): <description>', e.g. 'feat: add sensor'. Allowed types: $TYPES"
+          {
+            echo "## ❌ PR title is not a Conventional Commit"
+            echo
+            echo "**Title:** \`$TITLE\`"
+            echo
+            echo "Expected format: \`<type>(<optional scope>)!: <description>\`"
+            echo
+            echo "Allowed types: \`$TYPES\`"
+            echo
+            echo "Examples:"
+            echo "- \`feat: add sensor\`"
+            echo "- \`fix(firmware): debounce button input\`"
+            echo "- \`feat(api)!: drop v1 endpoints\`"
+            echo
+            echo "Edit the PR title; this check runs again automatically."
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 1
