@@ -86,7 +86,7 @@ jobs:
     uses: plant-friend/.github/.github/workflows/reusable-secrets.yml@v1
 ```
 
-No secrets or license keys need to be set up. Findings show up as annotations on the file and line.
+No secrets or license keys need to be set up. The log and the job summary list each finding with file, line and commit.
 TruffleHog tries to verify whether a found key actually works. The check fails for unverified findings as well.
 
 **Fixing a failed check:** treat the secret as leaked, even in a private repository. Revoke it and create a new one. Deleting it in a new commit doesn't help, because it's still in the git history.
