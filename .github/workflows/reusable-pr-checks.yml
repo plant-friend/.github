@@ -4,7 +4,7 @@
 #
 #   jobs:
 #     pr-checks:
-#       uses: plant-friend/.github/.github/workflows/pr-checks.yml@v1
+#       uses: plant-friend/.github/.github/workflows/reusable-pr-checks.yml@v1
 #
 # See README.md for the full caller example.
 
