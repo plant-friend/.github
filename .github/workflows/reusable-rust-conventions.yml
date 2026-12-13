@@ -59,7 +59,7 @@ jobs:
           prefix="${WORKDIR%/}/"
           prefix="${prefix#./}"
           jq -r --arg p "$prefix" 'select(.reason == "compiler-message") | .message as $m
-            | .spans[] | select(.is_primary and (.file_name | startswith("/") | not))
+            | $m.spans[] | select(.is_primary and (.file_name | startswith("/") | not))
             | "::error file=\($p + .file_name),line=\(.line_start),col=\(.column_start)::\($m.code.code // "error"): \($m.message | gsub("%"; "%25") | gsub("\n"; "%0A"))"' \
             "$out" | sort -u
           exit 1
