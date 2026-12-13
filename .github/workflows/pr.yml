@@ -9,4 +9,4 @@ permissions:
 
 jobs:
   pr-checks:
-    uses: ./.github/workflows/pr-checks.yml
+    uses: ./.github/workflows/reusable-pr-checks.yml
