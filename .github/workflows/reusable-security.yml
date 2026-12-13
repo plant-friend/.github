@@ -1,0 +1,38 @@
+# Reusable dependency vulnerability scan for all PlantFriend repositories.
+#
+#   permissions:
+#     actions: read
+#     contents: read
+#     security-events: write
+#
+#   jobs:
+#     security:
+#       uses: plant-friend/.github/.github/workflows/reusable-security.yml@v1
+#
+# See README.md for the full caller example.
+
+name: Security scan
+
+on:
+  workflow_call:
+    inputs:
+      upload-sarif:
+        description: Show findings in the Security tab. Private repositories need GitHub Code Security for this.
+        type: boolean
+        default: false
+
+jobs:
+  osv-scan:
+    name: No new vulnerabilities in dependencies
+    if: github.event_name == 'pull_request'
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@v2.7.1
+    with:
+      upload-sarif: ${{ inputs.upload-sarif }}
+      scan-args: |-
+        --allow-no-lockfiles
+        -r
+        ./

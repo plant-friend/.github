@@ -125,3 +125,40 @@ The check also stays red after that: it scans every commit of the PR, so it stil
 The check then runs again on the new commits. This only works on your own feature branch, before merging. If the secret is already on `main`, don't rewrite it yourself and ask a maintainer.
 
 If the finding is a false positive, add the comment `trufflehog:ignore` to that line.
+
+### `reusable-security.yml` – vulnerable dependencies
+
+Checks with [OSV-Scanner](https://google.github.io/osv-scanner/) that a pull request doesn't add dependencies with known vulnerabilities. 
+All [supported lockfiles](https://google.github.io/osv-scanner/supported-languages-and-lockfiles/) in the repository are scanned. Only vulnerabilities added by the PR fail the check, regardless of severity.
+
+Add a workflow file to your repository's `.github/workflows/` folder:
+
+```yaml
+name: Security scan
+
+on:
+  pull_request:
+
+permissions:
+  actions: read
+  contents: read
+  security-events: write
+
+jobs:
+  security:
+    uses: plant-friend/.github/.github/workflows/reusable-security.yml@v1
+```
+
+The check only runs for pull requests. Findings are shown as annotations on the workflow run.
+Vulnerabilities that already exist on the target branch **are not reported**. Use [Dependabot alerts](https://docs.github.com/en/code-security/dependabot/dependabot-alerts/configuring-dependabot-alerts) for those.
+
+
+**Fixing a failed check:** update the affected package to a fixed version and commit the lockfile.
+If there is no fix or your project is not affected, add an exception to `osv-scanner.toml` in the lockfile's folder:
+
+```toml
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0001"
+effectiveUntil = 2027-06-30   # optional
+reason = "Only affects the TLS client, we only use the server."
+```
