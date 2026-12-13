@@ -55,8 +55,14 @@ jobs:
 
 ### `reusable-secrets.yml` – secret scan
 
-Scans commits for leaked secrets like passwords, API keys and private keys using [TruffleHog](https://github.com/trufflesecurity/trufflehog).
+Scans commits for leaked secrets like API keys, access tokens and private keys using [TruffleHog](https://github.com/trufflesecurity/trufflehog).
 It checks every commit of a pull request or push. A secret that was committed and deleted again later is still found.
+
+TruffleHog's built-in detectors only find secrets with a recognizable format. Wi-Fi passwords have none, so the workflow adds a custom `WifiPassword` detector. It reports quoted values of 8 to 63 characters assigned to a name containing `pass`, e.g. `#define WIFI_PASSWORD "..."` or `const char* password = "...";`, in files that mention `wifi`, `wlan` or `ssid`. Placeholders containing e.g. `your`, `changeme` or `example` are ignored.
+
+> [!WARNING]
+> **The Wi-Fi check is a safety net, not a guarantee.** Other spellings, such as `WiFi.begin("MyNetwork", "secret123")` or a variable named `pw`, are not detected.
+> Never write Wi-Fi credentials into source files. Keep them in a separate file (e.g. `secrets.h`) that is listed in `.gitignore`.
 
 | Event | Scanned commits |
 |---|---|
@@ -89,6 +95,33 @@ jobs:
 No secrets or license keys need to be set up. The log and the job summary list each finding with file, line and commit.
 TruffleHog tries to verify whether a found key actually works. The check fails for unverified findings as well.
 
-**Fixing a failed check:** treat the secret as leaked, even in a private repository. Revoke it and create a new one. Deleting it in a new commit doesn't help, because it's still in the git history.
+**Fixing a failed check:** treat the secret as **leaked**, even in a private repository. Revoke it and create a new one. Deleting it in a new commit doesn't help, because it's still in the git history.
+
+The check also stays red after that: it scans every commit of the PR, so it still finds the secret in the commit that added it. `trufflehog:ignore` doesn't help either, because that old commit can't be changed. To get the check green, remove the secret from the branch history:
+
+1. Revoke the secret first (see above).
+2. Rebase your branch onto `main` interactively:
+
+   ```sh
+   git fetch origin
+   git rebase -i origin/main
+   ```
+
+3. In the editor, change `pick` to `edit` for the commit that added the secret. If a later commit already deletes it, you can instead move that commit directly below it and change its `pick` to `fixup`, then skip step 4.
+4. When the rebase stops at that commit, remove the secret, then run:
+
+   ```sh
+   git add <file>
+   git commit --amend --no-edit
+   git rebase --continue
+   ```
+
+5. Push the rewritten branch. `--force-with-lease` only overwrites the remote branch if nobody else has pushed to it in the meantime:
+
+   ```sh
+   git push --force-with-lease
+   ```
+
+The check then runs again on the new commits. This only works on your own feature branch, before merging. If the secret is already on `main`, don't rewrite it yourself and ask a maintainer.
 
 If the finding is a false positive, add the comment `trufflehog:ignore` to that line.
