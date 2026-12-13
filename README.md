@@ -125,3 +125,55 @@ The check also stays red after that: it scans every commit of the PR, so it stil
 The check then runs again on the new commits. This only works on your own feature branch, before merging. If the secret is already on `main`, don't rewrite it yourself and ask a maintainer.
 
 If the finding is a false positive, add the comment `trufflehog:ignore` to that line.
+
+### `reusable-rust-conventions.yml` – formatting and linting (Rust)
+
+Checks that Rust code follows our code conventions. It only works for Rust projects (with a `Cargo.toml`); other languages need their own workflow. It runs two steps in one job; clippy also runs when formatting fails:
+
+| Step | Command | Fails when |
+|---|---|---|
+| `cargo fmt` | `cargo fmt --all --check` | a file differs from the `rustfmt` style |
+| `cargo clippy` | `cargo clippy -- -D warnings` | clippy reports any warning (or the code doesn't compile) |
+
+Add a workflow file to your repository's `.github/workflows/` folder:
+
+```yaml
+name: Rust code conventions
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust-conventions:
+    uses: plant-friend/.github/.github/workflows/reusable-rust-conventions.yml@v1
+```
+
+The checks use the toolchain from your `rust-toolchain.toml`, or the latest stable Rust if there is none. `rustfmt.toml` and `clippy.toml` in your repository are respected.
+
+Optional inputs:
+
+```yaml
+jobs:
+  rust-conventions:
+    uses: plant-friend/.github/.github/workflows/reusable-rust-conventions.yml@v1
+    with:
+      working-directory: firmware         # folder with Cargo.toml (default: repository root)
+      clippy-args: "--all-targets"        # extra cargo arguments for clippy, without "--" (default: none)
+```
+
+Findings are shown as annotations on the affected lines in the PR's "Files changed" tab and on the summary page of the workflow run. The log shows the full `rustfmt` diff and clippy's complete messages.
+
+**Fixing a failed check:**
+
+- Formatting: run `cargo fmt --all` and commit the result.
+- Clippy: fix the warnings. `cargo clippy --fix` fixes the ones that have a suggestion. For a false positive, add `#[allow(clippy::<lint>)]` to the affected item, with a comment explaining why.
+
+Run both locally before pushing to avoid a red check:
+
+```sh
+cargo fmt --all
+cargo clippy -- -D warnings
+```

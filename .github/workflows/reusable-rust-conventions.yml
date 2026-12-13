@@ -1,0 +1,65 @@
+# Reusable formatting (cargo fmt) and lint (cargo clippy) checks for Rust repositories.
+# Caller example: see README.md.
+
+name: Rust code conventions
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Folder with the Cargo.toml, relative to the repository root.
+        type: string
+        default: "."
+      clippy-args:
+        description: Extra cargo arguments for clippy, e.g. "--all-targets". Without "--".
+        type: string
+        default: ""
+
+jobs:
+  rust-conventions:
+    name: Rust code conventions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Uses the repo's rust-toolchain.toml if present, otherwise stable.
+      - name: Set up Rust
+        run: |
+          rustup toolchain install --no-self-update
+          rustup component add rustfmt clippy
+
+      - name: cargo fmt
+        id: fmt
+        run: |
+          cargo fmt --all --check > "$RUNNER_TEMP/fmt.txt" && exit 0
+          cat "$RUNNER_TEMP/fmt.txt"
+          # "Diff in <absolute path>:<line>:" (older rustfmt: "... at line <line>:") -> annotation
+          sed -nE "s#^Diff in $GITHUB_WORKSPACE/(.+)(:| at line )([0-9]+):\$#::error file=\1,line=\3::Not formatted, run 'cargo fmt --all'#p" "$RUNNER_TEMP/fmt.txt"
+          exit 1
+
+      - name: cargo clippy
+        # Also runs when only formatting failed.
+        if: success() || steps.fmt.outcome == 'failure'
+        env:
+          CLIPPY_ARGS: ${{ inputs.clippy-args }}
+          WORKDIR: ${{ inputs.working-directory }}
+        run: |
+          out="$RUNNER_TEMP/clippy.json"
+          # CLIPPY_ARGS is unquoted on purpose: it may hold several arguments.
+          cargo clippy --message-format=json $CLIPPY_ARGS -- -D warnings > "$out" && exit 0
+          jq -rs 'map(select(.reason == "compiler-message") | .message.rendered) | unique | .[]' "$out"
+          # Span paths are relative to the working directory, annotations need them relative to the repo root.
+          prefix="${WORKDIR%/}/"
+          prefix="${prefix#./}"
+          jq -r --arg p "$prefix" 'select(.reason == "compiler-message") | .message as $m
+            | .spans[] | select(.is_primary and (.file_name | startswith("/") | not))
+            | "::error file=\($p + .file_name),line=\(.line_start),col=\(.column_start)::\($m.code.code // "error"): \($m.message | gsub("%"; "%25") | gsub("\n"; "%0A"))"' \
+            "$out" | sort -u
+          exit 1
